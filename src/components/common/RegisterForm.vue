@@ -181,7 +181,7 @@
 
 <script setup>
 import { ref, reactive } from "vue";
-import { authApi } from "@/api/index.js";
+import { authApi } from "@/api";
 import RecaptchaWidget from "./RecaptchaWidget.vue";
 
 // 接收父组件传递的 props

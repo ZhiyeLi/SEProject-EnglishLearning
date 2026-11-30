@@ -175,6 +175,11 @@
                     <i class="fas fa-sync text-yellow-500 mr-2" />今日复习
                     <span class="font-semibold">{{ todayStats.reviewWords }} 个单词</span>
                   </li>
+                  <li class="flex items-center">
+                    <i
+                      class="fas fa-calendar-alt text-emerald-500 mr-2"
+                    />明日需复习 <span class="font-semibold">{{ todayStats.tomorrowReview }} 个单词</span>
+                  </li>
                 </ul>
               </div>
 
@@ -734,6 +739,7 @@ const gotoArticleDetail = (articleId) => {
 const todayStats = ref({
   newWords: 0,
   reviewWords: 0,
+  tomorrowReview: 0,
   streak: 0
 });
 
@@ -814,6 +820,8 @@ const fetchTodayStats = async () => {
           console.warn("获取历史统计失败", e);
         }
       }
+      // 注意：后端目前没有提供"明日需复习"的接口，暂时置为0
+      todayStats.value.tomorrowReview = 0;
     }
   } catch (err) {
     console.error("获取今日学习统计失败:", err);
@@ -980,7 +988,6 @@ function gotoCourse() {
 function gotoRank(){
   router.push({ name: "Rank" }).catch(() => {});
 }
-
 function gotoWordTypeSelection() {
   // "更换词典"语义：直接进入类型选择页（与"开始背单词"入口区分，不再走 startWordCheckIn）
   router.push({ name: "WordTypeSelection" }).catch(() => {});

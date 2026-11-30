@@ -8,9 +8,12 @@ import com.example.english_learning_platform.service.FriendService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -23,15 +26,18 @@ public class FriendServiceImpl implements FriendService {
     private final FriendRepository friendRepository;
     private final FriendRequestRepository friendRequestRepository;
     private final MessageRepository messageRepository;
+    private final JdbcTemplate jdbcTemplate;
 
     public FriendServiceImpl(UserRepository userRepository,
                              FriendRepository friendRepository,
                              FriendRequestRepository friendRequestRepository,
-                             MessageRepository messageRepository) {
+                             MessageRepository messageRepository,
+                             JdbcTemplate jdbcTemplate) {
         this.userRepository = userRepository;
         this.friendRepository = friendRepository;
         this.friendRequestRepository = friendRequestRepository;
         this.messageRepository = messageRepository;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Override
@@ -252,7 +258,14 @@ public class FriendServiceImpl implements FriendService {
 
     @Override
     public List<FriendRankingDTO> getFriendWeeklyRanking(Long currentUserId) {
-        // 1. 获取当前用户的所有好友（支持双向关系）
+        // 1. 计算本周时间范围：周一00:00 至 周日23:59:59
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime monday = now.with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+                .withHour(0).withMinute(0).withSecond(0).withNano(0);
+        LocalDateTime sunday = now.with(TemporalAdjusters.nextOrSame(java.time.DayOfWeek.SUNDAY))
+                .withHour(23).withMinute(59).withSecond(59).withNano(999999999);
+
+        // 2. 获取当前用户的所有好友（支持双向关系）
         List<Long> friendIds = friendRepository.findAllFriendIdsByUserId(currentUserId);
         // 使用公共去重/过滤方法
         List<Long> uniqueFriendIds = dedupeAndFilterFriendIds(currentUserId, friendIds);
@@ -268,21 +281,50 @@ public class FriendServiceImpl implements FriendService {
             return new ArrayList<>(); // 无好友返回空列表
         }
 
-        // 2. 批量获取好友用户信息，避免 N+1
+        // 批量获取好友用户信息，避免 N+1
         List<User> friendUsers = userRepository.findAllById(uniqueFriendIds);
         Map<Long, User> friendUserMap = friendUsers.stream()
                 .collect(Collectors.toMap(User::getUserId, u -> u));
 
-        // 【跨模块改动标记·单词打卡服务清除】原实现通过 UserWordProgressRepository
-        // .countDistinctWordsByUserIdsAndTimeRange 统计好友本周去重单词数（user_word_progress 表）。
-        // 单词打卡服务已整体移除（含该表/实体/仓库），此处暂以 0 填充 totalWords，
-        // 待新单词服务落地后恢复统计口径（接口字段与前端 FriendRanking 页面保持不变）。
-        // 3. 遍历去重后的好友，填充统计数据
+        // 3. 批量统计每个好友的本周去重单词数，避免对每个好友单独查询
+        // 【跨模块改动标记·单词打卡服务重建】旧实现走 UserWordProgressRepository
+        // .countDistinctWordsByUserIdsAndTimeRange（旧表/实体/仓库已整体移除）。
+        // 新口径按 schema.sql：user_word_progress.last_reviewed_at（最近复习时间，即
+        // 「好友周排行恢复口径」，走索引 idx_progress_reviewed）落在本周窗口内的
+        // DISTINCT word_id，而不是 passed_at。新 mapper（UserWordProgressMapper）目前只提供
+        // 写操作，尚无该批量统计查询，此处先用 JdbcTemplate 直查恢复统计口径；
+        // 建议后续把该 SQL 下沉为 mapper 的 @Select 方法后替换此处实现。
+        Map<Long, Integer> countMap = new HashMap<>();
+        String placeholders = uniqueFriendIds.stream()
+                .map(id -> "?")
+                .collect(Collectors.joining(","));
+        List<Object> queryArgs = new ArrayList<>(uniqueFriendIds.size() + 2);
+        queryArgs.addAll(uniqueFriendIds);
+        queryArgs.add(monday);
+        queryArgs.add(sunday);
+        List<Map<String, Object>> counts = jdbcTemplate.queryForList(
+                "SELECT user_id, COUNT(DISTINCT word_id) AS cnt FROM user_word_progress " +
+                        "WHERE user_id IN (" + placeholders + ") " +
+                        "AND last_reviewed_at BETWEEN ? AND ? " +
+                        "GROUP BY user_id",
+                queryArgs.toArray());
+        if (counts != null) {
+            for (Map<String, Object> row : counts) {
+                Object idObj = row.get("user_id");
+                Object cntObj = row.get("cnt");
+                if (idObj == null) continue;
+                Long uid = ((Number) idObj).longValue();
+                Integer cnt = cntObj instanceof Number ? ((Number) cntObj).intValue() : 0;
+                countMap.put(uid, cnt);
+            }
+        }
+
+        // 4. 遍历去重后的好友，使用 countMap 填充统计数据
         List<FriendRankingDTO> rankingList = new ArrayList<>();
         for (Long friendId : uniqueFriendIds) {
             User friendUser = friendUserMap.get(friendId);
             if (friendUser == null) continue; // 好友不存在则跳过
-            Integer totalWords = 0; // 见上方跨模块改动标记
+            Integer totalWords = countMap.getOrDefault(friendId, 0);
             FriendRankingDTO dto = new FriendRankingDTO();
             dto.setUserId(friendId);
             dto.setAvatar(friendUser.getAvatar());
@@ -310,7 +352,7 @@ public class FriendServiceImpl implements FriendService {
 
         List<FriendRankingDTO> finalList = new ArrayList<>(dedupMap.values());
 
-        // 4. 排序：按单词数降序，数量相同则按用户名升序
+        // 5. 排序：按单词数降序，数量相同则按用户名升序
         finalList.sort((a, b) -> {
             if (b.getTotalWords().equals(a.getTotalWords())) {
                 return a.getUsername().compareTo(b.getUsername());

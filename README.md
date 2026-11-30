@@ -69,9 +69,9 @@ npm run build
    脚本会提示输入 MySQL root 密码，然后自动完成：
    - 创建数据库
    - 导入表结构（27 张表，`.\backend\english_learning_platform\src\main\resources\schema.sql`，2026-11-11 重建版）
-   - 回灌其他模块数据（`src\main\resources\other_modules_data.sql`，users/题库/好友/课程等；单词打卡 7 表保持空数据）
-
-   > 单词打卡模块 7 张新表为空数据，待新单词服务与词库数据就绪后再导入。
+   - 回灌其他模块数据（`src\main\resources\other_modules_data.sql`，users/题库/好友/课程等）
+   - 导入单词打卡词库（`src\main\resources\word_data.sql`：先种 word_types type_id 1~4，再导 words 9513，最后 word_senses 19316）
+   - 清空 Redis 词库缓存（需后端已启动；未启动时按脚本提示手动补调）
 
 3. **更新配置文件**
 
@@ -93,7 +93,7 @@ mysql -uroot -p --default-character-set=utf8mb4 english_learning < backend\engli
 
 #### 3. 单词数据补充：
 
-> 2026-11-11 起已停用。单词打卡模块重建为 7 张新表（拼写级 words + word_senses 义项表 + checkin_records 流水表等），旧导入脚本已全部清除。词库原始数据源在根目录 `单词数据集/`（cet4/cet6/oxford3000/toefl_ielts CSV），新词库导入脚本待新单词服务落地后从 CSV 编写（导入顺序契约：先种 word_types type_id 1~4，再导 words）。
+> 单词打卡模块已重建为 7 张新表（拼写级 words + word_senses 义项表 + checkin_records 流水表等），旧的 `import_words.bat` 与旧词库表已全部清除。新词库由 `.\import_mysql.bat` 一并导入（`src\main\resources\word_data.sql`，导入顺序契约：先种 word_types type_id 1~4，再导 words，最后 word_senses）。词库原始数据源在根目录 `单词数据集/`（cet4/cet6/oxford3000/toefl_ielts CSV）。
 
 ### 第二步：启动项目
 

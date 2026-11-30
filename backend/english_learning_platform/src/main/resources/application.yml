@@ -90,6 +90,7 @@ auth:
 
 recaptcha:
   # 未配置密钥时留空，登录/注册仅在连续失败后才会要求验证码
+  # 团队模板值（正式部署时替换为真实密钥）：secret: ${填入reCAPTCHA密钥}
   secret: ""
 
 mybatis:

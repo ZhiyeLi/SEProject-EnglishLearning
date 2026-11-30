@@ -28,6 +28,10 @@
 
 ### 1. 启动 MySQL 与 Redis
 
+确保你已经将 MySQL 的 bin 目录加入 PATH，路径通常是：
+
+`C:\Program Files\MySQL\MySQL Server 8.0\bin`
+
 ```bash
 # MySQL：检查服务状态（服务名 MySQL80）
 sc query MySQL80
@@ -68,6 +72,38 @@ spring:
     redis:
       password: qwer1234      # Redis 密码（D:\redis\redis.windows.conf 中 requirepass）
       database: 1             # Redis 使用 db 1
+```
+
+#### application.yml 关键配置参考
+
+```yaml
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/english_learning?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8&allowPublicKeyRetrieval=true
+    username: root
+    password: your_password_here # ⚠️ 必须修改为你的 MySQL 密码
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update # 开发环境：update，生产环境：validate
+    show-sql: true # 开发时显示 SQL
+```
+
+#### pom.xml 关键依赖
+
+```xml
+<!-- MySQL 驱动 -->
+<dependency>
+    <groupId>com.mysql</groupId>
+    <artifactId>mysql-connector-j</artifactId>
+    <scope>runtime</scope>
+</dependency>
+
+<!-- Spring Data JPA -->
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-data-jpa</artifactId>
+</dependency>
 ```
 
 ### 4. 启动后端

@@ -37,6 +37,15 @@ SET FOREIGN_KEY_CHECKS = 0;
 CREATE DATABASE IF NOT EXISTS `english_learning` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE `english_learning`;
 
+-- 先删除 Hibernate/JPA 自动创建的表（可能有不同列类型，需先清理避免 FK 冲突）
+DROP TABLE IF EXISTS `ai_chat_messages`;
+DROP TABLE IF EXISTS `ai_chat_sessions`;
+DROP TABLE IF EXISTS `question_sub_items`;
+DROP TABLE IF EXISTS `exam_papers`;
+DROP TABLE IF EXISTS `user_exam_records`;
+DROP TABLE IF EXISTS `user_favorites`;
+DROP TABLE IF EXISTS `user_settings`;
+
 -- ============================================================================
 -- 第〇部分 · 认证/用户（置于最前：单词模块外键依赖 users，
 --           保证即使 FK 检查开启时本脚本也能按序执行）
