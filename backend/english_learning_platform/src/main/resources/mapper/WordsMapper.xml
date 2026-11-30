@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.example.english_learning_platform.mapper.WordsMapper">
+    <select id="selectPassedRows" resultType="WordProgressRow">
+        SELECT word_id                AS wordId,
+               COALESCE(starred, 0)        AS starred,
+               COALESCE(review_count, 0)   AS reviewCount,
+               COALESCE(practice_count, 0) AS practiceCount
+        FROM user_word_progress
+        WHERE user_id = #{userId}
+          AND passed_at IS NOT NULL
+        ORDER BY passed_at DESC
+    </select>
+
+    <!--
+      记忆本分页查询（词级，每词一行；PageHelper 自动 count + LIMIT）。
+      词性筛选按词的「首义项」（sort_order 最小的 word_senses 行）的 pos 原始键匹配，
+      与前端记忆本去重后展示的词性一致（前端 dedup 保留第一行）。
+    -->
+    <select id="selectPassedPage" resultType="WordProgressRow">
+        SELECT t.word_id        AS wordId,
+               t.starred,
+               t.review_count   AS reviewCount,
+               t.practice_count AS practiceCount
+        FROM (
+            SELECT p.word_id,
+                   p.type_id,
+                   p.starred,
+                   p.review_count,
+                   p.practice_count,
+                   p.passed_at,
+                   (
+                       SELECT LOWER(TRIM(REPLACE(COALESCE(s.part_of_speech, ''), '.', '')))
+                       FROM word_senses s
+                       WHERE s.word_id = p.word_id
+                       ORDER BY s.sort_order ASC, s.sense_id ASC
+                       LIMIT 1
+                   ) AS pos_raw
+            FROM user_word_progress p
+            WHERE p.user_id = #{userId}
+              AND p.passed_at IS NOT NULL
+        ) t
+        WHERE 1 = 1
+        <if test="typeIds != null and typeIds.size() > 0">
+            AND t.type_id IN
+            <foreach collection="typeIds" item="tid" open="(" separator="," close=")">#{tid}</foreach>
+        </if>
+        <if test="posKeys != null and posKeys.size() > 0">
+            <choose>
+                <when test="posNegate">
+                    AND (t.pos_raw IS NULL OR t.pos_raw NOT IN
+                    <foreach collection="posKeys" item="k" open="(" separator="," close=")">#{k}</foreach>
+                    )
+                </when>
+                <otherwise>
+                    AND t.pos_raw IN
+                    <foreach collection="posKeys" item="k" open="(" separator="," close=")">#{k}</foreach>
+                </otherwise>
+            </choose>
+        </if>
+        <if test="starred != null">
+            AND t.starred = #{starred}
+        </if>
+        <if test="reviewed != null">
+            <choose>
+                <when test="reviewed">AND t.review_count &gt; 0</when>
+                <otherwise>AND t.review_count = 0</otherwise>
+            </choose>
+        </if>
+        ORDER BY t.passed_at DESC, t.word_id DESC
+    </select>
+
+    <select id="selectUnpassedWordIds" resultType="java.lang.Long">
+        SELECT w.word_id
+        FROM words w
+        LEFT JOIN user_word_progress p
+               ON p.word_id = w.word_id
+              AND p.user_id = #{userId}
+        WHERE w.type_id = #{typeId}
+          AND p.passed_at IS NULL
+        ORDER BY w.sort_order
+    </select>
+
+    <select id="selectTodayLearnRows" resultType="WordProgressRow">
+        SELECT r.word_id                AS wordId,
+               COALESCE(p.starred, 0)        AS starred,
+               COALESCE(p.review_count, 0)   AS reviewCount,
+               COALESCE(p.practice_count, 0) AS practiceCount
+        FROM checkin_records r
+        LEFT JOIN user_word_progress p
+               ON p.word_id = r.word_id
+              AND p.user_id = r.user_id
+        WHERE r.user_id = #{userId}
+          AND r.event_type = 'learn'
+          AND r.study_date = #{today}
+          AND r.revoked_at IS NULL
+        <if test="typeId != null">
+          AND r.type_id = #{typeId}
+        </if>
+        ORDER BY r.checkin_time ASC
+    </select>
+
+
+    <resultMap id="RedisWordDtoMap" type="RedisWordDto">
+        <id property="wordId" column="word_id"/>
+        <result property="word" column="word"/>
+        <result property="typeId" column="type_id"/>
+        <result property="imageUrl" column="image_url"/>
+        <collection property="senses" ofType="RedisWordSenseDto" notNullColumn="sense_id">
+            <id property="senseId" column="sense_id"/>
+            <result property="partOfSpeech" column="part_of_speech"/>
+            <result property="phonetic" column="phonetic"/>
+            <result property="definition" column="sense_definition"/>
+            <result property="example" column="sense_example"/>
+            <result property="audioUrl" column="audio_url"/>
+            <result property="sortOrder" column="sense_sort_order"/>
+        </collection>
+    </resultMap>
+
+    <select id="selectWordDetailsByIds" resultMap="RedisWordDtoMap">
+        SELECT w.word_id,
+               w.word,
+               w.type_id,
+               w.image_url,
+               ws.sense_id,
+               ws.part_of_speech,
+               ws.phonetic,
+               ws.definition AS sense_definition,
+               ws.example     AS sense_example,
+               ws.audio_url,
+               ws.sort_order  AS sense_sort_order
+        FROM words w
+        LEFT JOIN word_senses ws
+               ON ws.word_id = w.word_id
+        WHERE w.word_id IN
+        <foreach collection="wordIds"
+                 item="id"
+                 open="("
+                 separator=","
+                 close=")">
+            #{id}
+        </foreach>
+        ORDER BY w.word_id, ws.sort_order
+    </select>
+</mapper>

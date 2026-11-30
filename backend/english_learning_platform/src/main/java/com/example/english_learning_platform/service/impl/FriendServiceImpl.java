@@ -8,6 +8,7 @@ import com.example.english_learning_platform.service.FriendService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,18 +26,18 @@ public class FriendServiceImpl implements FriendService {
     private final FriendRepository friendRepository;
     private final FriendRequestRepository friendRequestRepository;
     private final MessageRepository messageRepository;
-    private final UserWordProgressRepository userWordProgressRepository;
+    private final JdbcTemplate jdbcTemplate;
 
     public FriendServiceImpl(UserRepository userRepository,
                              FriendRepository friendRepository,
                              FriendRequestRepository friendRequestRepository,
                              MessageRepository messageRepository,
-                             UserWordProgressRepository userWordProgressRepository) {
+                             JdbcTemplate jdbcTemplate) {
         this.userRepository = userRepository;
         this.friendRepository = friendRepository;
         this.friendRequestRepository = friendRequestRepository;
         this.messageRepository = messageRepository;
-        this.userWordProgressRepository = userWordProgressRepository;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Override
@@ -286,18 +287,34 @@ public class FriendServiceImpl implements FriendService {
                 .collect(Collectors.toMap(User::getUserId, u -> u));
 
         // 3. 批量统计每个好友的本周去重单词数，避免对每个好友单独查询
-        List<Object[]> counts = userWordProgressRepository.countDistinctWordsByUserIdsAndTimeRange(uniqueFriendIds, monday, sunday);
+        // 【跨模块改动标记·单词打卡服务重建】旧实现走 UserWordProgressRepository
+        // .countDistinctWordsByUserIdsAndTimeRange（旧表/实体/仓库已整体移除）。
+        // 新口径按 schema.sql：user_word_progress.last_reviewed_at（最近复习时间，即
+        // 「好友周排行恢复口径」，走索引 idx_progress_reviewed）落在本周窗口内的
+        // DISTINCT word_id，而不是 passed_at。新 mapper（UserWordProgressMapper）目前只提供
+        // 写操作，尚无该批量统计查询，此处先用 JdbcTemplate 直查恢复统计口径；
+        // 建议后续把该 SQL 下沉为 mapper 的 @Select 方法后替换此处实现。
         Map<Long, Integer> countMap = new HashMap<>();
+        String placeholders = uniqueFriendIds.stream()
+                .map(id -> "?")
+                .collect(Collectors.joining(","));
+        List<Object> queryArgs = new ArrayList<>(uniqueFriendIds.size() + 2);
+        queryArgs.addAll(uniqueFriendIds);
+        queryArgs.add(monday);
+        queryArgs.add(sunday);
+        List<Map<String, Object>> counts = jdbcTemplate.queryForList(
+                "SELECT user_id, COUNT(DISTINCT word_id) AS cnt FROM user_word_progress " +
+                        "WHERE user_id IN (" + placeholders + ") " +
+                        "AND last_reviewed_at BETWEEN ? AND ? " +
+                        "GROUP BY user_id",
+                queryArgs.toArray());
         if (counts != null) {
-            for (Object[] row : counts) {
-                if (row == null || row.length < 2) continue;
-                Object idObj = row[0];
-                Object cntObj = row[1];
-                Long uid = null;
-                if (idObj instanceof Number) uid = ((Number) idObj).longValue();
-                if (uid == null) continue;
-                Integer cnt = 0;
-                if (cntObj instanceof Number) cnt = ((Number) cntObj).intValue();
+            for (Map<String, Object> row : counts) {
+                Object idObj = row.get("user_id");
+                Object cntObj = row.get("cnt");
+                if (idObj == null) continue;
+                Long uid = ((Number) idObj).longValue();
+                Integer cnt = cntObj instanceof Number ? ((Number) cntObj).intValue() : 0;
                 countMap.put(uid, cnt);
             }
         }
@@ -335,7 +352,7 @@ public class FriendServiceImpl implements FriendService {
 
         List<FriendRankingDTO> finalList = new ArrayList<>(dedupMap.values());
 
-        // 4. 排序：按单词数降序，数量相同则按用户名升序
+        // 5. 排序：按单词数降序，数量相同则按用户名升序
         finalList.sort((a, b) -> {
             if (b.getTotalWords().equals(a.getTotalWords())) {
                 return a.getUsername().compareTo(b.getUsername());

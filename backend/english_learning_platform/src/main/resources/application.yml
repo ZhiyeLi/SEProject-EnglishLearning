@@ -2,12 +2,26 @@ spring:
   application:
     name: english-learning-platform
 
+  # Redis 连接配置（Boot 3 必须写在 data.redis 下；序列化与 TTL 配置见 config/RedisConfig.java）
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password: qwer1234
+      database: 1
+      timeout: 2s
+      lettuce:
+        pool:
+          max-active: 16
+          max-idle: 8
+          min-idle: 0
+
   datasource:
     # MySQL 数据库配置
     url: jdbc:mysql://localhost:3306/english_learning?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8&allowPublicKeyRetrieval=true
     username: root
     # 请输入你的数据库密码
-    password: 123456
+    password: qwer1234
     driver-class-name: com.mysql.cj.jdbc.Driver
 
     # 连接池配置
@@ -75,4 +89,13 @@ auth:
     max-attempts: 5
 
 recaptcha:
-  secret: ${填入reCAPTCHA密钥}
+  # 未配置密钥时留空，登录/注册仅在连续失败后才会要求验证码
+  # 团队模板值（正式部署时替换为真实密钥）：secret: ${填入reCAPTCHA密钥}
+  secret: ""
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: com.example.english_learning_platform.dto,com.example.english_learning_platform.Vo,com.example.english_learning_platform.entity
+  configuration:
+      map-underscore-to-camel-case: true
+      log-impl: org.apache.ibatis.logging.stdout.StdOutImpl

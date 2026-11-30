@@ -88,7 +88,7 @@ export const questionApi = {
    * 提交答案
    * @param {Object} data - 提交数据
    * @param {String} data.mode - 模式
-   * @param {Number} data.paperId - 试卷ID（考试模式）
+   * @param {Number} data.paperId - 试卷ID（考试模式必填；单题模式可选，缺省时后端自动从题目所属试卷推导）
    * @param {Number} data.questionId - 题目ID（单题模式）
    * @param {Array} data.answers - 答案列表
    */

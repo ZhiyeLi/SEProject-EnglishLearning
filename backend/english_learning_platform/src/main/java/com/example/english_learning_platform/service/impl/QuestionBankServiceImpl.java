@@ -567,7 +567,14 @@ public class QuestionBankServiceImpl implements QuestionBankService {
             record = createOrFindRecord(userId, request.getPaperId(),
                     UserExamRecord.Mode.full_paper, null);
         } else {
-            record = createOrFindRecord(userId, request.getPaperId(),
+            // 单题模式：paperId 缺省时从题目所属试卷推导，兼容前端契约
+            Long paperId = request.getPaperId();
+            if (paperId == null && request.getQuestionId() != null) {
+                paperId = questionBankRepository.findById(request.getQuestionId())
+                        .map(QuestionBank::getPaperId)
+                        .orElse(null);
+            }
+            record = createOrFindRecord(userId, paperId,
                     UserExamRecord.Mode.single_part, request.getQuestionId());
         }
 

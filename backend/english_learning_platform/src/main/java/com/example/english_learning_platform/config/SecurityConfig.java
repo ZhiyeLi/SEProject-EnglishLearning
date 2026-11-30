@@ -37,6 +37,9 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        // /error 必须放行，否则控制器抛出的 4xx（缺参数、404、坏请求体）
+                        // 经错误转发后被安全链误报为 401
+                        .requestMatchers("/error").permitAll()
                         .requestMatchers("/api/auth/login", "/api/auth/register",
                                 "/api/auth/send-verify-code", "/api/auth/reset-password",
                                 "/api/test/**", "/api/health", "/api/rag/**").permitAll()

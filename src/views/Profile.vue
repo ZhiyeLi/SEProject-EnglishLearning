@@ -233,7 +233,7 @@ import EditProfile from '@/components/profile/EditProfile.vue'; // 引入编辑�
 import { wordProgressManager } from '@/utils/wordData.js';
 import { planApi } from '@/api/plan.js';
 import { wordApi } from '@/api/word.js';
-import questionApi from '@/api/question.js';
+import { questionApi } from '@/api/question.js';
 
 const router = useRouter();
 const userStore = useUserStore(); // 注入用户状态

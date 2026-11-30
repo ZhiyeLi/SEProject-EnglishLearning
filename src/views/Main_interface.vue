@@ -763,23 +763,23 @@ const wordProgressPercentage = computed(() => {
 // 获取当前词典类型和进度
 const fetchCurrentWordType = async () => {
   try {
-    // 获取已选择的词汇类型
-    const selectedTypeData = await wordProgressManager.getSelectedType();
-    if (selectedTypeData?.typeId) {
+    // 获取已选择的词汇类型（裸数字 typeId）
+    const selTypeId = await wordProgressManager.getSelectedType();
+    if (selTypeId) {
       // 获取类型列表并找到当前类型
       const typeList = await wordProgressManager.getWordTypeList();
-      const typeObj = typeList.find(t => Number(t.typeId) === Number(selectedTypeData.typeId));
-      
+      const typeObj = typeList.find(t => Number(t.typeId) === Number(selTypeId));
+
       if (typeObj) {
         currentType.value = {
-          id: typeObj.typeId || typeObj.id,
+          typeId: typeObj.typeId,
           name: typeObj.name,
           description: typeObj.description,
           totalWords: typeObj.totalWords,
         };
-        
+
         // 获取该类型的进度
-        currentProgress.value = await wordProgressManager.getTypeProgress(typeObj.typeId || typeObj.id);
+        currentProgress.value = await wordProgressManager.getTypeProgress(typeObj.typeId);
         if (!currentProgress.value) {
           currentProgress.value = { passedCount: 0, passedWords: [] };
         }
@@ -795,11 +795,12 @@ const fetchTodayStats = async () => {
   try {
     const res = await wordApi.getTodayCheckInStatus();
     if (res.code === 200) {
-      // 如果今日已打卡或有记录
-      if (res.data.hasCheckedIn && res.data.record) {
-        todayStats.value.newWords = res.data.record.newWords || 0;
-        todayStats.value.reviewWords = res.data.record.reviewWords || 0;
-        todayStats.value.streak = res.data.record.streak || 0;
+      // 后端返回 records 数组（无单数 record 字段），取最近一条
+      const todayRecord = res.data.records && res.data.records[0];
+      if (res.data.hasCheckedIn && todayRecord) {
+        todayStats.value.newWords = todayRecord.newWords || 0;
+        todayStats.value.reviewWords = todayRecord.reviewWords || 0;
+        todayStats.value.streak = todayRecord.streak || 0;
       } else {
         // 今日未打卡，数据为0
         todayStats.value.newWords = 0;
@@ -820,7 +821,7 @@ const fetchTodayStats = async () => {
         }
       }
       // 注意：后端目前没有提供"明日需复习"的接口，暂时置为0
-      todayStats.value.tomorrowReview = 0; 
+      todayStats.value.tomorrowReview = 0;
     }
   } catch (err) {
     console.error("获取今日学习统计失败:", err);
@@ -987,20 +988,20 @@ function gotoCourse() {
 function gotoRank(){
   router.push({ name: "Rank" }).catch(() => {});
 }
-
 function gotoWordTypeSelection() {
-  startWordCheckIn();
+  // "更换词典"语义：直接进入类型选择页（与"开始背单词"入口区分，不再走 startWordCheckIn）
+  router.push({ name: "WordTypeSelection" }).catch(() => {});
 }
 async function startWordCheckIn() {
-  // 检查用户是否已选择过词汇类型
-  const selectedType = await wordProgressManager.getSelectedType();
+  // 检查用户是否已选择过词汇类型（返回裸数字 typeId 或 null）
+  const selectedTypeId = await wordProgressManager.getSelectedType();
 
-  if (selectedType) {
+  if (selectedTypeId) {
     // 如果已选择过，直接进入打卡页面
     router
       .push({
         name: "WordCheckIn",
-        params: { typeId: selectedType.typeId },
+        params: { typeId: selectedTypeId },
       })
       .catch(() => {});
   } else {

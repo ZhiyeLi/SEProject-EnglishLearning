@@ -38,14 +38,24 @@ const routes = [
     component: () => import("@/views/WordCheckIn.vue"),
   },
   {
-    path: "/word-check-in-practice/:typeId?",
-    name: "WordCheckInPractice",
-    component: () => import("@/views/WordCheckInPractice.vue"),
+    path: "/word-learn/:typeId?",
+    name: "WordLearn",
+    component: () => import("@/views/WordLearn.vue"),
   },
   {
     path: "/word-review/:typeId?",
     name: "WordReview",
     component: () => import("@/views/WordReview.vue"),
+  },
+  {
+    path: "/word-review-practice/:typeId?",
+    name: "WordReviewPractice",
+    component: () => import("@/views/WordReviewPractice.vue"),
+  },
+  {
+    path: "/word-notebook",
+    name: "WordNotebook",
+    component: () => import("@/views/WordNotebook.vue"),
   },
   {
     path: "/timetable",
