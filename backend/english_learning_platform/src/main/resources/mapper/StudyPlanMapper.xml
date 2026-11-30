@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.example.english_learning_platform.mapper.StudyPlanMapper">
+
+    <!-- 统一查询列：if_completed 别名 completed、updated_at 格式化为 ISO yyyy-MM-ddTHH:mm:ss 供前端 new Date() 直接解析 -->
+    <sql id="selectColumns">
+        id,
+        `date`,
+        title,
+        description,
+        category,
+        priority,
+        start_time,
+        end_time,
+        if_completed AS completed,
+        DATE_FORMAT(updated_at, '%Y-%m-%dT%H:%i:%s') AS updated_at
+    </sql>
+
+    <select id="findAllByUser" resultType="com.example.english_learning_platform.Vo.StudyPlanVo">
+        SELECT <include refid="selectColumns"/>
+        FROM plans
+        WHERE user_id = #{userId}
+        ORDER BY `date` ASC, id ASC
+    </select>
+
+    <select id="findByUserAndDate" resultType="com.example.english_learning_platform.Vo.StudyPlanVo">
+        SELECT <include refid="selectColumns"/>
+        FROM plans
+        WHERE user_id = #{userId} AND `date` = #{date}
+        ORDER BY id ASC
+    </select>
+
+    <select id="findByIdAndUser" resultType="com.example.english_learning_platform.Vo.StudyPlanVo">
+        SELECT <include refid="selectColumns"/>
+        FROM plans
+        WHERE id = #{id} AND user_id = #{userId}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO plans
+        (user_id, `date`, title, description, category, priority, start_time, end_time, if_completed, created_at, updated_at)
+        VALUES
+        (#{userId}, #{date}, #{title}, #{description}, #{category}, #{priority}, #{startTime}, #{endTime}, #{completed}, NOW(), NOW())
+    </insert>
+
+    <update id="update">
+        UPDATE plans
+        <set>
+            <if test="title != null">title = #{title},</if>
+            <if test="description != null">description = #{description},</if>
+            <if test="category != null">category = #{category},</if>
+            <if test="priority != null">priority = #{priority},</if>
+            <if test="startTime != null">start_time = #{startTime},</if>
+            <if test="endTime != null">end_time = #{endTime},</if>
+            <if test="date != null">`date` = #{date},</if>
+            <if test="completed != null">if_completed = #{completed},</if>
+            updated_at = NOW()
+        </set>
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+    <!-- 原子切换完成状态（无读改写竞态），限本用户行 -->
+    <update id="toggleCompleteByIdAndUser">
+        UPDATE plans
+        SET if_completed = 1 - if_completed, updated_at = NOW()
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+    <delete id="deleteByIdAndUser">
+        DELETE FROM plans WHERE id = #{id} AND user_id = #{userId}
+    </delete>
+
+    <delete id="deleteBatch">
+        DELETE FROM plans
+        WHERE user_id = #{userId}
+        AND id IN
+        <foreach collection="ids" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </delete>
+
+    <select id="findFirstDate" resultType="java.time.LocalDate">
+        SELECT MIN(`date`) FROM plans WHERE user_id = #{userId}
+    </select>
+
+</mapper>

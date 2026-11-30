@@ -35,7 +35,7 @@
         <div
           class="relative h-full bg-white rounded-2xl shadow-lg hover:shadow-2xl transform transition-all duration-300 hover:-translate-y-2 overflow-hidden border-2 border-transparent"
           :class="
-            selectedType?.id === type.id
+            selectedType?.typeId === type.typeId
               ? `border-${type.color}-500`
               : 'hover:border-' + type.color + '-200'
           "
@@ -48,7 +48,7 @@
 
           <!-- 选中标记 -->
           <div
-            v-if="selectedType?.id === type.id"
+            v-if="selectedType?.typeId === type.typeId"
             class="absolute top-4 right-4 w-8 h-8 rounded-full bg-emerald-500 flex items-center justify-center text-white shadow-md"
           >
             <i class="fas fa-check" />
@@ -95,7 +95,7 @@
                 <div class="flex items-center justify-between mb-2">
                   <span class="text-sm text-gray-600">学习进度</span>
                   <span class="text-sm font-semibold text-gray-700">
-                    {{ getTypeProgress(type.id).passedCount }} /
+                    {{ getTypeProgress(type.typeId).passedCount }} /
                     {{ type.totalWords }}
                   </span>
                 </div>
@@ -106,7 +106,7 @@
                     class="h-full rounded-full transition-all duration-500"
                     :class="`bg-${type.color}-500`"
                     :style="{
-                      width: getProgressPercentage(type.id) + '%',
+                      width: getProgressPercentage(type.typeId) + '%',
                     }"
                   />
                 </div>
@@ -114,7 +114,7 @@
 
               <!-- 进度百分比 -->
               <p class="text-sm text-gray-600">
-                已完成：<span class="font-semibold text-emerald-600">{{ getProgressPercentage(type.id) }}%</span>
+                已完成：<span class="font-semibold text-emerald-600">{{ getProgressPercentage(type.typeId) }}%</span>
               </p>
             </div>
           </div>
@@ -167,14 +167,6 @@ import { ref, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { wordProgressManager } from "@/utils/wordData.js";
 
-// 为不同类型定义图标和颜色映射
-const typeStyles = {
-  1: { color: "emerald", icon: "fa-leaf" },
-  2: { color: "blue", icon: "fa-book" },
-  3: { color: "purple", icon: "fa-graduation-cap" },
-  4: { color: "orange", icon: "fa-globe" },
-};
-
 const router = useRouter();
 const selectedType = ref(null);
 const wordTypes = ref([]);
@@ -184,13 +176,14 @@ onMounted(async () => {
   // 初始化数据并从后端获取词汇类型列表
   await wordProgressManager.init();
   const types = await wordProgressManager.getWordTypeList();
-  // 为每个类型添加样式信息
-  wordTypes.value = types.map((type, index) => ({
-    ...type,
-    id: type.typeId, // 使用后端的typeId作为id
-    color: typeStyles[type.typeId]?.color || typeStyles[(index % 5) + 1].color,
-    icon: typeStyles[type.typeId]?.icon || typeStyles[(index % 5) + 1].icon,
-  }));
+  // 颜色/图标由后端 word_types.color/icon 下发（缺失时用中性默认兜底，不本地硬编码）
+  wordTypes.value = types.map((type) => {
+    return {
+      ...type,
+      color: type?.color || "emerald",
+      icon: type?.icon || "fa-book",
+    };
+  });
 
   // 加载所有类型的进度
   await loadAllProgress();
@@ -213,7 +206,10 @@ async function loadAllProgress() {
  * 获取指定类型的学习进度
  */
 function getTypeProgress(typeId) {
-  return progressData.value[typeId] || { passedCount: 0 };
+  return (
+    progressData.value[typeId] ??
+    progressData.value[String(typeId)] ?? { passedCount: 0 }
+  );
 }
 
 /**
@@ -221,7 +217,9 @@ function getTypeProgress(typeId) {
  */
 function getProgressPercentage(typeId) {
   const progress = getTypeProgress(typeId);
-  const type = wordTypes.value.find((t) => t.id === typeId);
+  const type = wordTypes.value.find(
+    (t) => Number(t.typeId) === Number(typeId)
+  );
   if (!type || !type.totalWords) return 0;
   const total = Number(type.totalWords) || 0;
   const passed = Number(progress.passedCount) || 0;
@@ -250,15 +248,13 @@ async function confirmSelection() {
 
   try {
     // 保存已选择的类型 - 使用后端的typeId（数字）
-    const typeId = selectedType.value.id || selectedType.value.typeId;
+    const typeId = selectedType.value.typeId;
     const result = await wordProgressManager.setSelectedType(typeId);
 
     if (!result.success) {
       alert("保存词汇类型失败,请重试");
       return;
     }
-
-    console.log("类型已保存，即将导航到打卡页面，typeId=", typeId);
 
     // 导航到单词打卡页面 - 使用数字typeId
     router

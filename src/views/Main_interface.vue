@@ -162,23 +162,18 @@
                 <h2
                   class="text-2xl font-bold text-emerald-600 mb-3 flex items-center"
                 >
-                  已连续打卡 -- 天！！！
+                  已连续打卡 {{ todayStats.streak }} 天！！！
                   <span class="ml-2 text-yellow-500 animate-pulse"><i class="fas fa-fire" /></span>
                 </h2>
                 <ul class="space-y-2 text-gray-700 text-base">
                   <li class="flex items-center">
                     <i
                       class="fas fa-plus-circle text-emerald-500 mr-2"
-                    />今日新学 <span class="font-semibold">-- 个单词</span>
+                    />今日新学 <span class="font-semibold">{{ todayStats.newWords }} 个单词</span>
                   </li>
                   <li class="flex items-center">
                     <i class="fas fa-sync text-yellow-500 mr-2" />今日复习
-                    <span class="font-semibold">-- 个单词</span>
-                  </li>
-                  <li class="flex items-center">
-                    <i
-                      class="fas fa-calendar-alt text-emerald-500 mr-2"
-                    />明日需复习 <span class="font-semibold">-- 个单词</span>
+                    <span class="font-semibold">{{ todayStats.reviewWords }} 个单词</span>
                   </li>
                 </ul>
               </div>
@@ -436,28 +431,29 @@
             class="bg-emerald-50 rounded-lg p-3 mb-3 border border-emerald-100"
           >
             <div class="font-medium text-gray-800 text-base">
-              高考3500词
+              {{ currentType?.name || '未选择词典' }}
             </div>
             <div class="text-base text-gray-600 mt-2 space-y-1">
               <p class="flex justify-between">
                 <span>已背单词</span>
-                <span class="font-medium text-emerald-600">1,280 个</span>
+                <span class="font-medium text-emerald-600">{{ currentProgress.passedCount || 0 }} 个</span>
               </p>
               <div class="w-full bg-gray-200 rounded-full h-1.5 mt-1">
                 <div
                   class="bg-emerald-500 h-1.5 rounded-full"
-                  style="width: 36%"
+                  :style="{ width: wordProgressPercentage + '%' }"
                 />
               </div>
               <p class="flex justify-between mt-2">
                 <span>剩余单词</span>
-                <span class="font-medium text-gray-700">2,220 个</span>
+                <span class="font-medium text-gray-700">{{ (currentType?.totalWords || 0) - (currentProgress.passedCount || 0) }} 个</span>
               </p>
             </div>
           </div>
 
           <button
             class="w-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 py-2 rounded-lg transition-all transform hover:-translate-y-0.5 shadow-sm hover:shadow text-base"
+            @click="gotoWordTypeSelection"
           >
             更换词典 <i class="fas fa-exchange-alt ml-1" />
           </button>
@@ -700,102 +696,12 @@
     </teleport>
 
     <!-- 学习建议弹窗 -->
-    <teleport to="body">
-      <div
-        v-if="showSuggestionsModal"
-        class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 animate-fadeIn"
-        @click="handleSuggestionsBackdropClick"
-      >
-        <div
-          class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl mx-4 max-h-[70vh] overflow-hidden transform transition-all"
-          @click.stop
-        >
-          <!-- 弹窗头部 -->
-          <div
-            class="px-8 py-6 border-b border-gray-200 bg-gradient-to-r from-emerald-50 to-blue-50"
-          >
-            <div class="flex justify-between items-center">
-              <h2 class="text-2xl font-bold text-gray-900 flex items-center">
-                <i class="fas fa-lightbulb text-yellow-500 mr-3" />
-                学习建议
-              </h2>
-              <button
-                class="text-gray-400 hover:text-gray-600 transition-colors"
-                @click="showSuggestionsModal = false"
-              >
-                <i class="fas fa-times text-2xl" />
-              </button>
-            </div>
-          </div>
-
-          <!-- 弹窗内容 -->
-          <div
-            class="px-8 py-6 overflow-y-auto"
-            style="max-height: calc(70vh - 140px)"
-          >
-            <div class="space-y-4">
-              <!-- 建议内容 -->
-              <div>
-                <h3 class="text-lg font-semibold text-gray-800 mb-3">
-                  <span class="text-emerald-600">{{
-                    suggestionsData[currentSuggestionIndex].title
-                  }}</span>
-                </h3>
-                <p class="text-gray-700 leading-relaxed whitespace-pre-wrap">
-                  {{ suggestionsData[currentSuggestionIndex].content }}
-                </p>
-              </div>
-
-              <!-- 建议标签 -->
-              <div class="flex flex-wrap gap-2 pt-4">
-                <span
-                  v-for="tag in suggestionsData[currentSuggestionIndex].tags"
-                  :key="tag"
-                  class="px-3 py-1 bg-emerald-50 text-emerald-700 rounded-full text-sm"
-                >
-                  {{ tag }}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <!-- 弹窗底部 - 翻页控制 -->
-          <div
-            class="px-8 py-4 border-t border-gray-200 bg-gray-50 flex justify-between items-center"
-          >
-            <button
-              :disabled="currentSuggestionIndex === 0"
-              class="px-6 py-2 rounded-lg font-medium transition-all"
-              :class="
-                currentSuggestionIndex === 0
-                  ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                  : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-              "
-              @click="previousSuggestion"
-            >
-              <i class="fas fa-chevron-left mr-2" />上一条
-            </button>
-
-            <div class="text-gray-600 font-medium">
-              {{ currentSuggestionIndex + 1 }} / {{ suggestionsData.length }}
-            </div>
-
-            <button
-              :disabled="currentSuggestionIndex === suggestionsData.length - 1"
-              class="px-6 py-2 rounded-lg font-medium transition-all"
-              :class="
-                currentSuggestionIndex === suggestionsData.length - 1
-                  ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                  : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-              "
-              @click="nextSuggestion"
-            >
-              下一条<i class="fas fa-chevron-right ml-2" />
-            </button>
-          </div>
-        </div>
-      </div>
-    </teleport>
+    <SuggestionModal
+      :visible="showSuggestionsModal"
+      title="学习建议"
+      :items="suggestionsData"
+      @close="showSuggestionsModal = false"
+    />
   </div>
 </template>
 
@@ -809,8 +715,10 @@ import ActionButtons from "@/components/common/ActionButtons.vue";
 import FriendItem from "@/components/business/FriendItem.vue";
 import EndBar from "@/components/common/EndBar.vue";
 import CustomButton from "@/components/common/CustomButton.vue";
+import SuggestionModal from "@/components/common/SuggestionModal.vue";
 import { friendApi } from '@/api/friend'; // 后端好友接口
 // 引入文章数据方法
+import { wordApi } from "@/api"; // 引入 wordApi
 // eslint-disable-next-line no-unused-vars
 import { articleList } from "@/data/articleData.js";
 
@@ -822,12 +730,102 @@ const gotoArticleDetail = (articleId) => {
   }).catch(() => {});
 };
 
+// 每日学习统计数据
+const todayStats = ref({
+  newWords: 0,
+  reviewWords: 0,
+  streak: 0
+});
+
+// 当前词典类型和进度
+const currentType = ref(null);
+const currentProgress = ref({ passedCount: 0, passedWords: [] });
+
+// 计算进度百分比
+const wordProgressPercentage = computed(() => {
+  if (!currentType.value) return 0;
+  const total = Number(currentType.value.totalWords) || 0;
+  const passed = Number(currentProgress.value.passedCount) || 0;
+  if (total === 0) return 0;
+  const raw = (passed / total) * 100;
+  let formatted = Number.parseFloat(raw.toFixed(1));
+  // 如果有已打卡但显示为 0.0，则至少显示 0.1%，避免误导用户
+  if (passed > 0 && formatted === 0) formatted = 0.1;
+  return formatted;
+});
+
+// 获取当前词典类型和进度
+const fetchCurrentWordType = async () => {
+  try {
+    // 获取已选择的词汇类型（裸数字 typeId）
+    const selTypeId = await wordProgressManager.getSelectedType();
+    if (selTypeId) {
+      // 获取类型列表并找到当前类型
+      const typeList = await wordProgressManager.getWordTypeList();
+      const typeObj = typeList.find(t => Number(t.typeId) === Number(selTypeId));
+
+      if (typeObj) {
+        currentType.value = {
+          typeId: typeObj.typeId,
+          name: typeObj.name,
+          description: typeObj.description,
+          totalWords: typeObj.totalWords,
+        };
+
+        // 获取该类型的进度
+        currentProgress.value = await wordProgressManager.getTypeProgress(typeObj.typeId);
+        if (!currentProgress.value) {
+          currentProgress.value = { passedCount: 0, passedWords: [] };
+        }
+      }
+    }
+  } catch (error) {
+    console.error("获取当前词典类型失败:", error);
+  }
+};
+
+// 获取每日学习统计
+const fetchTodayStats = async () => {
+  try {
+    const res = await wordApi.getTodayCheckInStatus();
+    if (res.code === 200) {
+      // 后端返回 records 数组（无单数 record 字段），取最近一条
+      const todayRecord = res.data.records && res.data.records[0];
+      if (res.data.hasCheckedIn && todayRecord) {
+        todayStats.value.newWords = todayRecord.newWords || 0;
+        todayStats.value.reviewWords = todayRecord.reviewWords || 0;
+        todayStats.value.streak = todayRecord.streak || 0;
+      } else {
+        // 今日未打卡，数据为0
+        todayStats.value.newWords = 0;
+        todayStats.value.reviewWords = 0;
+        
+        // 尝试获取历史记录以计算连续打卡天数
+        try {
+          const statsRes = await wordApi.getCheckInStatistics();
+          if (statsRes.code === 200 && statsRes.data.records && statsRes.data.records.length > 0) {
+            // 获取最近一次打卡记录
+            const lastRecord = statsRes.data.records[0];
+            // 这里简单显示最近一次的streak，如果需要严格判断是否断签，需要比较日期
+            // 暂时直接显示最近一次的streak，假设用户昨天打卡了
+            todayStats.value.streak = lastRecord.streak || 0;
+          }
+        } catch (e) {
+          console.warn("获取历史统计失败", e);
+        }
+      }
+    }
+  } catch (err) {
+    console.error("获取今日学习统计失败:", err);
+  }
+};
 
 const searchLoading = ref(false); // 搜索用户的加载状态
 
 const loading = ref(false); // 加载状态
 const error = ref(''); // 错误提示
 const friendList = ref([]); // 后端返回的真实好友列表
+let headerScrollHandler = null;
 
 // 添加好友弹窗相关响应式变量
 const showAddFriendModal = ref(false);
@@ -838,10 +836,15 @@ const searchResults = ref([]);
 // 好友请求弹窗相关响应式变量
 const showFriendRequestModal = ref(false);
 
+// 搜索防抖定时器也挪到顶层，方便统一清理
+let searchTimer = null;
+
 onMounted(async () => {
   await fetchFriendList(); // 加载好友列表
   await fetchFriendRequests(); // 加载好友请求列表
   await fetchUnreadCounts(); // 加载未读消息数
+  await fetchTodayStats(); // 加载今日学习统计
+  await fetchCurrentWordType(); // 加载当前词典类型和进度
 
   // 开始轮询未读消息数
   if (!messagePollInterval.value) {
@@ -859,13 +862,16 @@ onMounted(async () => {
 
   // 页面滚动时导航栏样式变化（保持原样）
   const header = document.querySelector("header");
-  window.addEventListener("scroll", () => {
+  headerScrollHandler = () => {
+    if (!header) return;
     if (window.scrollY > 10) {
       header.classList.add("shadow");
     } else {
       header.classList.remove("shadow");
     }
-  });
+  };
+  window.addEventListener("scroll", headerScrollHandler);
+  headerScrollHandler();
 });
 
 // 计算当前日期字符串
@@ -974,16 +980,21 @@ function gotoCourse() {
 function gotoRank(){
   router.push({ name: "Rank" }).catch(() => {});
 }
-async function startWordCheckIn() {
-  // 检查用户是否已选择过词汇类型
-  const selectedType = await wordProgressManager.getSelectedType();
 
-  if (selectedType) {
+function gotoWordTypeSelection() {
+  // "更换词典"语义：直接进入类型选择页（与"开始背单词"入口区分，不再走 startWordCheckIn）
+  router.push({ name: "WordTypeSelection" }).catch(() => {});
+}
+async function startWordCheckIn() {
+  // 检查用户是否已选择过词汇类型（返回裸数字 typeId 或 null）
+  const selectedTypeId = await wordProgressManager.getSelectedType();
+
+  if (selectedTypeId) {
     // 如果已选择过，直接进入打卡页面
     router
       .push({
         name: "WordCheckIn",
-        params: { typeId: selectedType.typeId },
+        params: { typeId: selectedTypeId },
       })
       .catch(() => {});
   } else {
@@ -1037,8 +1048,6 @@ const fetchFriendList = async () => {
   }
 };
 
-//添加好友弹窗部分
-let searchTimer = null; // 搜索防抖定时器
 // 监听搜索关键词，调用后端接口搜索用户
 watch(searchFriendValue, (val) => {
   // 1. 清空之前的定时器（防抖）
@@ -1299,11 +1308,20 @@ const clearMessagePoll = () => {
 // 页面销毁时清理轮询
 onBeforeUnmount(() => {
   clearMessagePoll();
+  if (headerScrollHandler) {
+    window.removeEventListener("scroll", headerScrollHandler);
+    headerScrollHandler = null;
+  }
+
+  // 清理搜索防抖定时器
+  if (searchTimer) {
+    clearTimeout(searchTimer);
+    searchTimer = null;
+  }
 });
 
 // 学习建议弹窗部分
 const showSuggestionsModal = ref(false);
-const currentSuggestionIndex = ref(0);
 const suggestionsData = ref([
   {
     title: "坚持打卡是关键",
@@ -1337,25 +1355,6 @@ const suggestionsData = ref([
   },
 ]);
 
-// 下一条建议
-const nextSuggestion = () => {
-  if (currentSuggestionIndex.value < suggestionsData.value.length - 1) {
-    currentSuggestionIndex.value++;
-  }
-};
-
-// 上一条建议
-const previousSuggestion = () => {
-  if (currentSuggestionIndex.value > 0) {
-    currentSuggestionIndex.value--;
-  }
-};
-
-// 处理背景点击关闭弹窗
-const handleSuggestionsBackdropClick = () => {
-  showSuggestionsModal.value = false;
-  currentSuggestionIndex.value = 0;
-};
 </script>
 
 <style>

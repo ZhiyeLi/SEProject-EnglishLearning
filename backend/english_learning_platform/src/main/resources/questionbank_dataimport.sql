@@ -1,37 +1,12 @@
-/*
- Navicat Premium Dump SQL
-
- Source Server         : 本机
- Source Server Type    : MySQL
- Source Server Version : 80043 (8.0.43)
- Source Host           : localhost:3306
- Source Schema         : english_learning
-
- Target Server Type    : MySQL
- Target Server Version : 80043 (8.0.43)
- File Encoding         : 65001
-
- Date: 25/12/2025 14:52:33
-*/
-
+-- ============================================================================
+-- 题库数据导入（纯 INSERT 版，2026-11-11 走法 B）
+-- 原文件自带 exam_papers/question_sub_items/questions 三段的 DROP+CREATE，
+-- 重跑会覆盖 schema.sql 的表结构（questions 旧列 DEFAULT 丢失、合并形态被破坏）。
+-- 已剥离全部 DDL，表结构一律由 schema.sql（27 表）掌控；本文件只灌数据，可安全重跑。
+-- 执行：mysql -uroot -p --default-character-set=utf8mb4 english_learning < questionbank_dataimport.sql
+-- ============================================================================
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
-
--- ----------------------------
--- Table structure for exam_papers
--- ----------------------------
-DROP TABLE IF EXISTS `exam_papers`;
-CREATE TABLE `exam_papers`  (
-  `id` bigint UNSIGNED NOT NULL AUTO_INCREMENT,
-  `name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '试卷名称，例：2023年6月 CET-4 第一套',
-  `category` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '分类：CET4, CET6, TOEFL, IELTS, KY',
-  `year` int NULL DEFAULT NULL COMMENT '年份，例：2023',
-  `difficulty` tinyint NULL DEFAULT 3 COMMENT '难度系数 1-5',
-  `status` tinyint NULL DEFAULT 1 COMMENT '1:上架, 0:下架',
-  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`) USING BTREE,
-  INDEX `idx_category`(`category` ASC) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 15 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of exam_papers
@@ -45,25 +20,6 @@ INSERT INTO `exam_papers` VALUES (9, '2023年3月英语六级真题第3套', 'CE
 INSERT INTO `exam_papers` VALUES (10, 'TOEFL Reading Practice Set 1', 'TOEFL', 2025, 3, 1, '2025-12-21 16:52:09');
 INSERT INTO `exam_papers` VALUES (13, '2020年考研英语一真题', 'KY', 2020, 4, 1, '2025-12-21 20:10:00');
 INSERT INTO `exam_papers` VALUES (14, 'IELTS Academic Reading Sample Tasks 2023', 'IELTS', 2023, 3, 1, '2025-12-23 15:19:58');
-
--- ----------------------------
--- Table structure for question_sub_items
--- ----------------------------
-DROP TABLE IF EXISTS `question_sub_items`;
-CREATE TABLE `question_sub_items`  (
-  `id` bigint UNSIGNED NOT NULL AUTO_INCREMENT,
-  `parent_question_id` bigint UNSIGNED NOT NULL COMMENT '关联 questions 表',
-  `content` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL COMMENT '小题题干 (听力通常为空或只有\"Question 1\"，阅读为具体问题)',
-  `item_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT 'choice',
-  `options` json NULL COMMENT '选项列表 [{\"key\":\"A\",\"value\":\"...\"}, {\"key\":\"B\"}]，填空题/作文题为NULL',
-  `answer` json NULL COMMENT '标准答案。JSON格式以支持多选[\"A\",\"C\"] 或 填空同义词 [\"10am\", \"10:00\"]',
-  `explanation` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL COMMENT '答案解析',
-  `score_value` decimal(4, 1) NULL DEFAULT 1.0 COMMENT '该小题分值',
-  `sort_order` int NULL DEFAULT 0 COMMENT '题号排序',
-  PRIMARY KEY (`id`) USING BTREE,
-  INDEX `parent_question_id`(`parent_question_id` ASC) USING BTREE,
-  CONSTRAINT `question_sub_items_ibfk_1` FOREIGN KEY (`parent_question_id`) REFERENCES `questions` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
-) ENGINE = InnoDB AUTO_INCREMENT = 325 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of question_sub_items
@@ -311,35 +267,6 @@ INSERT INTO `question_sub_items` VALUES (321, 80, 'Question 2: Heilmann rejected
 INSERT INTO `question_sub_items` VALUES (322, 80, 'Question 3: Feduccia and Martin believe that the ancestor of today’s birds was a kind of early ______.', 'gap_fill', NULL, '[\"reptile\"]', NULL, 1.0, 3);
 INSERT INTO `question_sub_items` VALUES (323, 80, 'Question 4: In cladistics, the ______ between organisms’ characteristics are of major importance.', 'gap_fill', NULL, '[\"similarities\"]', NULL, 1.0, 4);
 INSERT INTO `question_sub_items` VALUES (324, 80, 'Question 5: The dangerous ______ on a primitive bird from Madagascar adds weight to the ‘dino-bird’ argument.', 'gap_fill', NULL, '[\"claw\"]', NULL, 1.0, 5);
-
--- ----------------------------
--- Table structure for questions
--- ----------------------------
-DROP TABLE IF EXISTS `questions`;
-CREATE TABLE `questions`  (
-  `id` bigint UNSIGNED NOT NULL AUTO_INCREMENT,
-  `paper_id` bigint UNSIGNED NOT NULL COMMENT '归属哪套试卷',
-  `section_type` enum('listening','reading','writing','speaking') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '大类',
-  `section_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '卷内板块名，例：Section A / Part 1 / Task 1',
-  `title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '篇章标题/新闻标题',
-  `material_text` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL COMMENT '阅读文章原文 / 听力原文脚本 / 写作题干要求',
-  `material_image` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '辅助图片：雅思地图题地图 / 写作图表题图表',
-  `audio_url` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '音源文件地址 (整卷可能共用一个URL)',
-  `audio_start_sec` int NULL DEFAULT 0 COMMENT '该片段开始时间(秒)',
-  `audio_end_sec` int NULL DEFAULT 0 COMMENT '该片段结束时间(秒)',
-  `sort_order` int NULL DEFAULT 0 COMMENT '在试卷中的顺序',
-  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  `content` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `difficulty` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `preview` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL,
-  `related_chapter` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL,
-  `related_course_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL,
-  `tags` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL,
-  `type` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  PRIMARY KEY (`id`) USING BTREE,
-  INDEX `idx_paper_section`(`paper_id` ASC, `section_type` ASC) USING BTREE,
-  CONSTRAINT `questions_ibfk_1` FOREIGN KEY (`paper_id`) REFERENCES `exam_papers` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
-) ENGINE = InnoDB AUTO_INCREMENT = 81 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of questions

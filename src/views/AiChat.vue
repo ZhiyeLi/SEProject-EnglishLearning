@@ -196,102 +196,12 @@
     </main>
 
     <!-- 学习建议弹窗 -->
-    <teleport to="body">
-      <div
-        v-if="showSuggestionsModal"
-        class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 animate-fadeIn"
-        @click="handleSuggestionsBackdropClick"
-      >
-        <div
-          class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl mx-4 max-h-[70vh] overflow-hidden transform transition-all"
-          @click.stop
-        >
-          <!-- 弹窗头部 -->
-          <div
-            class="px-8 py-6 border-b border-gray-200 bg-gradient-to-r from-emerald-50 to-blue-50"
-          >
-            <div class="flex justify-between items-center">
-              <h2 class="text-2xl font-bold text-gray-900 flex items-center">
-                <i class="fas fa-lightbulb text-yellow-500 mr-3" />
-                学习建议
-              </h2>
-              <button
-                class="text-gray-400 hover:text-gray-600 transition-colors"
-                @click="showSuggestionsModal = false"
-              >
-                <i class="fas fa-times text-2xl" />
-              </button>
-            </div>
-          </div>
-
-          <!-- 弹窗内容 -->
-          <div
-            class="px-8 py-6 overflow-y-auto"
-            style="max-height: calc(70vh - 140px)"
-          >
-            <div class="space-y-4">
-              <!-- 建议内容 -->
-              <div>
-                <h3 class="text-lg font-semibold text-gray-800 mb-3">
-                  <span class="text-emerald-600">{{
-                    suggestionsData[currentSuggestionIndex].title
-                  }}</span>
-                </h3>
-                <p class="text-gray-700 leading-relaxed whitespace-pre-wrap">
-                  {{ suggestionsData[currentSuggestionIndex].content }}
-                </p>
-              </div>
-
-              <!-- 建议标签 -->
-              <div class="flex flex-wrap gap-2 pt-4">
-                <span
-                  v-for="tag in suggestionsData[currentSuggestionIndex].tags"
-                  :key="tag"
-                  class="px-3 py-1 bg-emerald-50 text-emerald-700 rounded-full text-sm"
-                >
-                  {{ tag }}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <!-- 弹窗底部 - 翻页控制 -->
-          <div
-            class="px-8 py-4 border-t border-gray-200 bg-gray-50 flex justify-between items-center"
-          >
-            <button
-              :disabled="currentSuggestionIndex === 0"
-              class="px-6 py-2 rounded-lg font-medium transition-all"
-              :class="
-                currentSuggestionIndex === 0
-                  ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                  : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-              "
-              @click="previousSuggestion"
-            >
-              <i class="fas fa-chevron-left mr-2" />上一条
-            </button>
-
-            <div class="text-gray-600 font-medium">
-              {{ currentSuggestionIndex + 1 }} / {{ suggestionsData.length }}
-            </div>
-
-            <button
-              :disabled="currentSuggestionIndex === suggestionsData.length - 1"
-              class="px-6 py-2 rounded-lg font-medium transition-all"
-              :class="
-                currentSuggestionIndex === suggestionsData.length - 1
-                  ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                  : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-              "
-              @click="nextSuggestion"
-            >
-              下一条<i class="fas fa-chevron-right ml-2" />
-            </button>
-          </div>
-        </div>
-      </div>
-    </teleport>
+    <SuggestionModal
+      :visible="showSuggestionsModal"
+      title="学习建议"
+      :items="suggestionsData"
+      @close="showSuggestionsModal = false"
+    />
 
     <!-- 引入EndBar组件 -->
     <EndBar />
@@ -299,17 +209,16 @@
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick, computed } from "vue";
+import { ref, onMounted, onBeforeUnmount, nextTick, computed } from "vue";
 import { useRouter } from "vue-router";
 import NavBar from "@/components/common/NavBar.vue";
 import ActionButtons from "@/components/common/ActionButtons.vue";
 import EndBar from "@/components/common/EndBar.vue";
+import SuggestionModal from "@/components/common/SuggestionModal.vue";
 import { aiChatApi } from "@/api/aiChat";
+import { sendRagMessage, sendRagMessageStream } from "@/api/rag";
 
 const router = useRouter();
-
-// 系统固定 prompt（可根据需要修改）
-const SYSTEM_PROMPT = `你是一个友好且实用的英语学习助手，提供具体的建议、例句和练习题，尽量简洁且有步骤。`;
 
 const userInput = ref("");
 const messages = ref([
@@ -324,6 +233,8 @@ const messages = ref([
   },
 ]);
 const assistantTyping = ref(false);
+let sseController = null;           // AbortController for active SSE stream
+let streamDone = false;             // guard against double-finalize
 
 // ===== 历史对话管理（从后端加载）=====
 const chatHistory = ref([]);
@@ -471,13 +382,8 @@ const formatChatTime = (isoString) => {
 
 // ====================================================
 
-// ===== 在此处手动输入你的 API Key 和 Base URL =====
-const API_KEY = "sk-RhMyaUYgYl3SfJ5VBThIHPinG5uNd4HIfUR4PP5DS47SJjR0"; // 例如: "sk-xxxxxxxxxxxxx"
-const BASE_URL = "https://api.deepbricks.ai"; // 例如: "https://api.openai.com"
-// ====================================================
-
 const canSend = computed(
-  () => userInput.value.trim().length > 0 && API_KEY && BASE_URL
+  () => userInput.value.trim().length > 0
 );
 
 const formatMessage = (text) => {
@@ -519,8 +425,8 @@ const appendUserMessage = (text) => {
   return msg;
 };
 
-const appendAssistantMessagePlaceholder = () => {
-  const msg = {
+function appendAssistantMessagePlaceholder() {
+  messages.value.push({
     id: Date.now() + 1,
     type: "assistant",
     text: "",
@@ -528,152 +434,112 @@ const appendAssistantMessagePlaceholder = () => {
       hour: "2-digit",
       minute: "2-digit",
     }),
-  };
-  messages.value.push(msg);
-  return msg;
-};
+  });
+  // Return index for reactive access via messages.value[idx]
+  return messages.value.length - 1;
+}
 
 async function onSend() {
-  if (!canSend.value) return;
+  // Guard: don't send empty input or while already streaming
+  if (!canSend.value || assistantTyping.value) return;
+
+  // Abort any previous inflight SSE stream
+  if (sseController) {
+    sseController.abort();
+    sseController = null;
+  }
+
   const text = userInput.value.trim();
   appendUserMessage(text);
   userInput.value = "";
   assistantTyping.value = true;
-  const assistantMsg = appendAssistantMessagePlaceholder();
+  const msgIdx = appendAssistantMessagePlaceholder();
   await scrollToBottom();
 
-  try {
-    // 在追加 chunk 之前清理可能的前缀
-    await callApiStream(text, (chunk) => {
-      const cleaned = sanitizeChunk(chunk, assistantMsg.text);
-      assistantMsg.text += cleaned;
+  streamDone = false;
+
+  // Attempt SSE streaming
+  sseController = sendRagMessageStream(text, currentChatId.value, {
+    onToken(token) {
+      // Access via reactive proxy so Vue re-renders
+      if (messages.value[msgIdx]) {
+        messages.value[msgIdx].text += token;
+      }
       scrollToBottom();
-    });
+    },
+    onDone() {
+      if (streamDone) return;
+      streamDone = true;
+      assistantTyping.value = false;
+      sseController = null;
+      scrollToBottom();
+      finalizeMessage(msgIdx, text, true);
+    },
+    onError(err) {
+      if (streamDone) return;   // don't fallback if stream already finished
+      console.warn('SSE failed, falling back to JSON:', err.message);
+      sseController = null;
+      fallbackJsonMode(msgIdx, text);
+    }
+  });
+}
+
+// SSE fallback: use Spring Boot JSON proxy
+async function fallbackJsonMode(msgIdx, text) {
+  try {
+    const res = await sendRagMessage(text);
+    if (res.code === 200 && res.data && res.data.reply) {
+      if (messages.value[msgIdx]) {
+        messages.value[msgIdx].text = res.data.reply;
+      }
+      assistantTyping.value = false;
+      await scrollToBottom();
+      finalizeMessage(msgIdx, text, true);
+    } else {
+      if (messages.value[msgIdx]) {
+        messages.value[msgIdx].text = '[错误] ' + (res.message || '请求失败');
+      }
+      assistantTyping.value = false;
+      await scrollToBottom();
+    }
   } catch (err) {
-    assistantMsg.text += "\n[错误] " + (err.message || err);
-  } finally {
+    if (messages.value[msgIdx]) {
+      messages.value[msgIdx].text = '[错误] ' + (err.message || err);
+    }
     assistantTyping.value = false;
     await scrollToBottom();
-    
-    // 保存助手消息到后端（不阻塞UI）
-    if (currentChatId.value && assistantMsg.text.trim()) {
-      const fullContent = assistantMsg.text.trim();
-      aiChatApi.saveMessage(currentChatId.value, "assistant", fullContent).catch((error) => {
-        console.error("Failed to save assistant message:", error);
-      });
-    }
-    
-    // 自动生成标题（如果还没有标题的话）
-    const currentSession = chatHistory.value.find((c) => c.sessionId === currentChatId.value);
-    if (currentSession && !currentSession.title) {
-      const firstUserMsg = messages.value.find((m) => m.type === "user");
-      if (firstUserMsg) {
-        const title = firstUserMsg.text.substring(0, 30);
-        aiChatApi.updateSessionTitle(currentChatId.value, title).catch((error) => {
-          console.error("Failed to update chat title:", error);
-        });
-        currentSession.title = title;
-      }
-    }
-    
-    // 更新会话消息计数
-    if (currentSession) {
-      currentSession.messageCount = messages.value.length;
-    }
   }
 }
 
-// 清理回复中的噪音前缀
-function sanitizeChunk(chunk, existingText) {
-  try {
-    if (!chunk || typeof chunk !== "string") return chunk;
-    if (!existingText || existingText.length === 0) {
-      return chunk.replace(/^\s*assistant\s*[:\-\s]*\s*/i, "");
-    }
-    return chunk;
-  } catch (e) {
-    return chunk;
+// Save message to backend + auto-title
+function finalizeMessage(msgIdx, userText, success) {
+  const assistantMsg = messages.value[msgIdx];
+  if (!assistantMsg) return;
+
+  if (success && currentChatId.value && assistantMsg.text.trim()) {
+    aiChatApi.saveMessage(currentChatId.value, 'assistant', assistantMsg.text.trim()).catch((err) => {
+      console.error('Failed to save assistant message:', err);
+    });
+  }
+
+  const currentSession = chatHistory.value.find((c) => c.sessionId === currentChatId.value);
+  if (currentSession && !currentSession.title) {
+    const title = userText.substring(0, 30);
+    aiChatApi.updateSessionTitle(currentChatId.value, title).catch(() => {});
+    currentSession.title = title;
+  }
+  if (currentSession) {
+    currentSession.messageCount = messages.value.length;
   }
 }
 
-// 发送到用户提供的 base URL
-async function callApiStream(userText, onChunk) {
-  if (!API_KEY || !BASE_URL) {
-    throw new Error("请在代码中设置 API_KEY 和 BASE_URL");
+// Cleanup SSE on component unmount
+onBeforeUnmount(() => {
+  if (sseController) {
+    sseController.abort();
+    sseController = null;
   }
-
-  const url = BASE_URL.replace(/\/$/, "") + "/v1/chat/completions";
-  const payload = {
-    model: "gpt-3.5-turbo",
-    messages: [
-      { role: "system", content: SYSTEM_PROMPT },
-      { role: "user", content: userText },
-    ],
-    stream: true,
-  };
-
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${API_KEY}`,
-    },
-    body: JSON.stringify(payload),
-  });
-
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`API 错误: ${res.status} ${text}`);
-  }
-
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder("utf-8");
-  let done = false;
-  let buffer = "";
-
-  while (!done) {
-    const { value, done: d } = await reader.read();
-    done = d;
-    if (value) {
-      buffer += decoder.decode(value, { stream: true });
-      // 尝试解析 data: 事件（OpenAI 风格）
-      const parts = buffer.split("\n\n");
-      buffer = parts.pop(); // 留下不完整的部分
-      for (const part of parts) {
-        const line = part.trim();
-        if (!line) continue;
-        if (line.startsWith("data:")) {
-          const data = line.replace(/^data:\s?/, "");
-          if (data === "[DONE]") {
-            return;
-          }
-          try {
-            const parsed = JSON.parse(data);
-            const delta =
-              parsed.choices &&
-              parsed.choices[0] &&
-              (parsed.choices[0].delta?.content ||
-                parsed.choices[0].delta?.role);
-            if (delta) onChunk(delta);
-            else if (
-              parsed.choices &&
-              parsed.choices[0] &&
-              parsed.choices[0].text
-            ) {
-              onChunk(parsed.choices[0].text);
-            }
-          } catch (e) {
-            // 非 JSON：可能是普通文本
-            onChunk(data);
-          }
-        } else {
-          // 直接文本块
-          onChunk(line);
-        }
-      }
-    }
-  }
-}
+});
 
 // 路由跳转
 
@@ -709,7 +575,6 @@ const gotoCourse = () => {
 
 // 学习建议弹窗相关
 const showSuggestionsModal = ref(false);
-const currentSuggestionIndex = ref(0);
 const suggestionsData = ref([
   {
     title: "坚持打卡是关键",
@@ -742,23 +607,6 @@ const suggestionsData = ref([
     tags: ["遗忘曲线", "复习计划", "科学学习"],
   },
 ]);
-
-const nextSuggestion = () => {
-  if (currentSuggestionIndex.value < suggestionsData.value.length - 1) {
-    currentSuggestionIndex.value++;
-  }
-};
-
-const previousSuggestion = () => {
-  if (currentSuggestionIndex.value > 0) {
-    currentSuggestionIndex.value--;
-  }
-};
-
-const handleSuggestionsBackdropClick = () => {
-  showSuggestionsModal.value = false;
-  currentSuggestionIndex.value = 0;
-};
 
 const openSuggestions = () => {
   showSuggestionsModal.value = true;

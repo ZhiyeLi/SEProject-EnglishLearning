@@ -3,7 +3,7 @@
  */
 import request from "@/utils/request";
 
-export default {
+export const questionApi = {
   // ==================== 主界面 API ====================
 
   /**
@@ -28,6 +28,13 @@ export default {
    */
   getTodayStats() {
     return request.get("/api/questionbank/stats/today");
+  },
+
+  /**
+   * 获取今日按类型分组的统计
+   */
+  getTodayStatsByType() {
+    return request.get("/api/questionbank/stats/today/by-type");
   },
 
   /**
@@ -67,10 +74,21 @@ export default {
   },
 
   /**
+   * 题目 AI 分析（统一 RAG 入口）
+   * @param {Object} data - 分析上下文
+   */
+  analyzeQuestion(data, config = {}) {
+    return request.post("/api/rag/analyze_question", data, {
+      timeout: 120000,
+      ...config,
+    });
+  },
+
+  /**
    * 提交答案
    * @param {Object} data - 提交数据
    * @param {String} data.mode - 模式
-   * @param {Number} data.paperId - 试卷ID（考试模式）
+   * @param {Number} data.paperId - 试卷ID（考试模式必填；单题模式可选，缺省时后端自动从题目所属试卷推导）
    * @param {Number} data.questionId - 题目ID（单题模式）
    * @param {Array} data.answers - 答案列表
    */
@@ -96,5 +114,12 @@ export default {
   // 添加到生词本
   addVocabulary(data) {
     return request.post("/api/questions/vocabulary/add", data);
+  },
+
+  /**
+   * 获取用户总做题数量
+   */
+  getTotalAnsweredQuestions() {
+    return request.get("/api/questionbank/stats/total");
   },
 };

@@ -4,7 +4,7 @@
     <NavBar :nav-items="navItems">
       <template #actions>
         <ActionButtons
-          @suggestions="() => {}"
+          @suggestions="showSuggestionsModal = true"
           @settings="gotoSettings"
           @home="gotoHome"
           @notifications="() => {}"
@@ -58,12 +58,22 @@
                     :class="friend.id === currentFriendId ? 'bg-emerald-50 border-l-4 border-emerald-500' : ''"
                   >
                     <template #actions>
-                      <button
-                        class="text-gray-600 hover:text-emerald-600 p-1 rounded-full hover:bg-emerald-50 transition-colors"
-                        @click="selectFriend(friend)"
-                      >
-                        <i class="fas fa-comment" />
-                      </button>
+                      <div class="flex items-center gap-1">
+                        <button
+                          class="text-gray-600 hover:text-emerald-600 p-1 rounded-full hover:bg-emerald-50 transition-colors"
+                          @click="selectFriend(friend)"
+                        >
+                          <i class="fas fa-comment" />
+                        </button>
+                        <!-- 删除好友按钮 -->
+                        <button
+                          class="text-red-500 hover:text-red-600 p-1 rounded-full hover:bg-red-50 transition-colors"
+                          @click.stop.prevent="removeFriend(friend)"
+                          title="删除好友"
+                        >
+                          <i class="fas fa-trash-alt" />
+                        </button>
+                      </div>
                     </template>
                   </FriendItem>
                   <!-- 未读消息标志 -->
@@ -453,6 +463,13 @@
         </div>
       </div>
     </teleport>
+    <!-- 学习建议弹窗 -->
+    <SuggestionModal
+      :visible="showSuggestionsModal"
+      title="学习建议"
+      :items="suggestionsData"
+      @close="showSuggestionsModal = false"
+    />
   </div>
 </template>
 
@@ -464,6 +481,7 @@ import NavBar from '@/components/common/NavBar.vue';
 import ActionButtons from '@/components/common/ActionButtons.vue';
 import FriendItem from '@/components/business/FriendItem.vue';
 import EndBar from '@/components/common/EndBar.vue';
+import SuggestionModal from "@/components/common/SuggestionModal.vue";
 import { friendApi } from '@/api/friend';
 
 // 核心响应式变量
@@ -740,6 +758,32 @@ const rejectFriendRequest = async (index) => {
   }
 };
 
+// 删除好友处理
+const removeFriend = async (friend) => {
+  if (!friend?.id) return;
+  const confirmed = window.confirm(`确定要删除好友 ${friend.name || '该用户'} 吗？`);
+  if (!confirmed) return;
+
+  try {
+    const res = await friendApi.deleteFriend(friend.id);
+    if (res.code === 200) {
+      if (String(currentFriendId.value) === String(friend.id)) {
+        currentFriendId.value = '';
+        currentFriend.value = null;
+        messageList.value = [];
+      }
+      await fetchFriendList();
+      await fetchUnreadCounts();
+      alert(res.message || '已删除好友');
+    } else {
+      throw new Error(res.message || '删除失败');
+    }
+  } catch (err) {
+    console.error('删除好友失败：', err);
+    alert(err.response?.data?.message || err.message || '网络异常，删除失败');
+  }
+};
+
 // 获取消息列表
 const fetchMessageList = async (friendId) => {
   if (!friendId) return;
@@ -850,6 +894,42 @@ onBeforeUnmount(() => {
   clearMessagePoll();
   if (searchTimer) clearTimeout(searchTimer);
 });
+// ===== 学习建议弹窗相关逻辑 =====
+const showSuggestionsModal = ref(false);
+// 课程相关的学习建议数据
+const suggestionsData = ref([
+  {
+    title: "根据水平选择合适课程",
+    content:
+      "不同阶段的英语学习重点不同，选择匹配自己水平的课程能事半功倍：\n\n• 零基础：重点学习发音、基础词汇和简单句型\n• 小学阶段：注重听说训练和兴趣培养\n• 中学阶段：强化语法和阅读理解能力\n• 大学阶段：聚焦四六级考试技巧和实用英语\n\n建议先完成基础课程，再逐步进阶学习。",
+    tags: ["课程选择", "学习阶段", "基础优先"],
+  },
+  {
+    title: "高效观看课程视频的方法",
+    content:
+      "单纯观看视频效果有限，结合以下方法能提升学习效率：\n\n• 提前预习：了解课程主题和重点词汇\n• 边看边记：记录关键知识点和不懂的地方\n• 暂停练习：重要知识点暂停视频，自己尝试复述\n• 及时复习：看完视频后24小时内复习笔记\n• 实际应用：将学到的内容用在日常对话或写作中\n\n每周回顾一次所学内容，强化记忆效果。",
+    tags: ["视频学习", "学习效率", "复习技巧"],
+  },
+  {
+    title: "零基础学习者的学习节奏",
+    content:
+      "零基础学习英语需要循序渐进，不要急于求成：\n\n• 每日学习时间：建议30-60分钟，避免疲劳\n• 学习频率：每天坚持比周末集中学习效果好\n• 重点掌握：26个字母→音标→基础词汇→简单句型\n• 辅助工具：利用动画和儿歌培养语感\n• 心态调整：接受初期的不熟练，多听多说是关键\n\n坚持3个月，你会看到明显的进步！",
+    tags: ["零基础", "学习节奏", "心态调整"],
+  },
+  {
+    title: "结合课程和单词打卡效果更佳",
+    content:
+      "课程学习和单词打卡是相辅相成的：\n\n• 课前：通过单词打卡预习课程相关词汇\n• 课中：结合课程内容理解单词用法\n• 课后：复习当天课程中的重点单词\n• 定期：将课程中学到的句型和单词结合练习\n\n建议每天先完成单词打卡，再观看对应水平的课程视频。",
+    tags: ["单词打卡", "课程结合", "综合学习"],
+  },
+  {
+    title: "利用碎片时间复习课程内容",
+    content:
+      "课程内容需要反复复习才能掌握：\n\n• 通勤时间：回顾课程笔记或重点单词\n• 休息间隙：观看课程片段，强化记忆\n• 睡前10分钟：总结当天学到的知识点\n• 周末：完整复习本周所学课程\n\n我们的课程支持倍速播放，适合碎片时间快速复习。",
+    tags: ["碎片时间", "复习方法", "课程复习"],
+  },
+]);
+
 </script>
 
 <style>

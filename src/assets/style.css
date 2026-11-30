@@ -2,3 +2,20 @@
 @tailwind base;   /* 基础样式（如默认标签样式） */
 @tailwind components;  /* 组件样式（如按钮、卡片等） */
 @tailwind utilities;   /* 工具类样式（如 flex、text-blue-500 等） */
+
+/* 全局淡入动画（单词打卡各页面内重复定义的 @keyframes fadeIn 已统一收拢到这里）。
+   使用独立的 keyframe 名 animate-fadeIn，避免与其他模块的 @keyframes fadeIn 相互覆盖。 */
+@keyframes animate-fadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-fadeIn {
+  animation: animate-fadeIn 0.3s ease-out;
+}

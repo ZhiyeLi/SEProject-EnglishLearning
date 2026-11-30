@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.example.english_learning_platform.mapper.PlanMapper">
+    <!-- 制订/修改计划 upsert（§6.1）：同一 (user_id,type_id) 重复提交时更新而非撞 uk_user_type 唯一键 -->
+    <insert id="addPlan">
+        INSERT INTO checkin_plans
+        (user_id,type_id,words_per_day,start_date,status,created_at,updated_at)
+        VALUES (
+        #{userId},
+        #{typeId},
+        #{wordsPerDay},
+        #{startDate},
+        #{status},
+        #{createdAt},
+        #{updatedAt})
+        ON DUPLICATE KEY UPDATE
+        words_per_day = #{wordsPerDay},
+        start_date = #{startDate},
+        status = #{status},
+        updated_at = NOW()
+    </insert>
+</mapper>

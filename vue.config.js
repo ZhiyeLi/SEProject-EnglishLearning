@@ -1,20 +1,21 @@
-const { defineConfig } = require("@vue/cli-service");
+const { defineConfig } = require('@vue/cli-service')
 
+// 开发期代理：前端 8081，/api → Spring Boot 9090，/rag-sse → RAG 8001
+// （request.js 的 baseURL 为空串，全靠这里的代理把 /api 转发到后端）
 module.exports = defineConfig({
   transpileDependencies: true,
+  lintOnSave: false,
   devServer: {
-    host: "0.0.0.0", // 监听所有网卡
     port: 8081,
     proxy: {
-      "/api": {
-        target: "http://localhost:8080",
-        changeOrigin: true,
-        ws: true,
-        pathRewrite: {
-          // 如果后端API路径已包含/api,则不需要重写
-          // '^/api': ''
-        },
+      '/api': {
+        target: 'http://localhost:9090',
+        changeOrigin: true
       },
-    },
-  },
-});
+      '/rag-sse': {
+        target: 'http://localhost:8001',
+        changeOrigin: true
+      }
+    }
+  }
+})
